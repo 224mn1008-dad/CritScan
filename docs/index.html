@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CritScan — Field Mineral Intelligence Dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0F1419; color: #E5E7EB; }
+
+/* Header */
+.header { background: #1A1F2E; padding: 18px 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #374151; }
+.header h1 { font-size: 22px; font-weight: 700; color: #00D9C5; letter-spacing: 1px; }
+.header span { font-size: 13px; color: #9CA3AF; }
+.header .status { display: flex; align-items: center; gap: 8px; }
+.header .dot { width: 8px; height: 8px; border-radius: 50%; background: #10B981; }
+
+/* Layout */
+.container { max-width: 1400px; margin: 0 auto; padding: 20px 24px; }
+
+/* Stats row */
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+.stat-card { background: #1A1F2E; border-radius: 10px; padding: 18px 20px; border: 1px solid #374151; }
+.stat-card .label { font-size: 11px; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+.stat-card .value { font-size: 28px; font-weight: 700; color: #FFFFFF; }
+.stat-card .sub { font-size: 12px; color: #6B7280; margin-top: 4px; }
+.stat-card.ree .value { color: #EF4444; }
+.stat-card.acc .value { color: #10B981; }
+
+/* Main grid */
+.main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+
+/* Map */
+.map-panel { background: #1A1F2E; border-radius: 10px; border: 1px solid #374151; overflow: hidden; }
+.map-panel .panel-title { padding: 14px 18px; font-size: 11px; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #374151; }
+#map { height: 420px; }
+
+/* Chart */
+.chart-panel { background: #1A1F2E; border-radius: 10px; border: 1px solid #374151; padding: 14px 18px; display: flex; flex-direction: column; }
+.chart-panel .panel-title { font-size: 11px; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
+.chart-info { text-align: center; margin-bottom: 12px; }
+.chart-mineral { font-size: 20px; font-weight: 700; }
+.chart-conf { font-size: 13px; color: #9CA3AF; margin-top: 4px; }
+.chart-ree { font-size: 12px; font-weight: 600; margin-top: 6px; padding: 3px 12px; border-radius: 12px; display: inline-block; }
+.chart-ree.yes { background: #7F1D1D; color: #FCA5A5; }
+.chart-ree.no { background: #064E3B; color: #6EE7B7; }
+.chart-container { flex: 1; position: relative; min-height: 260px; }
+canvas { width: 100% !important; height: 100% !important; }
+.chart-hint { text-align: center; color: #6B7280; font-size: 13px; margin-top: 16px; }
+
+/* Table */
+.table-panel { background: #1A1F2E; border-radius: 10px; border: 1px solid #374151; overflow: hidden; }
+.table-panel .panel-title { padding: 14px 18px; font-size: 11px; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #374151; }
+.table-scroll { max-height: 360px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #242938; padding: 10px 14px; text-align: left; font-size: 11px; color: #9CA3AF; text-transform: uppercase; position: sticky; top: 0; z-index: 1; }
+td { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid #1F2937; }
+tr:hover { background: #242938; cursor: pointer; }
+tr.selected { background: #1E3A5F; }
+.ree-badge { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 8px; }
+.ree-badge.yes { background: #7F1D1D; color: #FCA5A5; }
+.ree-badge.no { background: #064E3B; color: #6EE7B7; }
+.mineral-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; vertical-align: middle; }
+
+/* Footer */
+.footer { text-align: center; padding: 24px; color: #6B7280; font-size: 12px; border-top: 1px solid #1F2937; margin-top: 20px; }
+.footer a { color: #00D9C5; text-decoration: none; }
+
+/* Responsive */
+@media (max-width: 900px) {
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .main-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+    <h1>CRITSCAN</h1>
+    <span>Field Mineral Intelligence Dashboard</span>
+    <div class="status"><div class="dot"></div><span style="font-size:12px;color:#10B981;">Live</span></div>
+</div>
+
+<div class="container">
+
+    <!-- Stats -->
+    <div class="stats" id="stats-row"></div>
+
+    <!-- Map + Chart -->
+    <div class="main-grid">
+        <div class="map-panel">
+            <div class="panel-title">Scan locations</div>
+            <div id="map"></div>
+        </div>
+        <div class="chart-panel">
+            <div class="panel-title">Spectral signature</div>
+            <div class="chart-info" id="chart-info">
+                <div class="chart-mineral" id="chart-mineral" style="color:#6B7280;">Select a scan below</div>
+                <div class="chart-conf" id="chart-conf"></div>
+                <div id="chart-ree-wrap"></div>
+            </div>
+            <div class="chart-container"><canvas id="spectralChart"></canvas></div>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <div class="table-panel">
+        <div class="panel-title">Scan log</div>
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr><th>#</th><th>Time</th><th>Mineral</th><th>Confidence</th><th>REE</th><th>GPS</th></tr>
+                </thead>
+                <tbody id="scan-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Footer -->
+<div class="footer">
+    CritScan — Deependra Kumar Dwivedi | M.Tech Mining Engineering, NIT Rourkela |
+    <a href="https://github.com/224mn1008-dad/CritScan" target="_blank">GitHub</a>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+// ---- Scan data (replace with real data when available) ----
+const SCANS = [
+    { id: 1, time: "2026-05-11 18:55:01", lat: 22.259701, lon: 84.901220, mineral: "Monazite", confidence: 83.0, is_ree: true, spectrum: [125,148,168,183,199,222,245,258,272,282,287,292,286,277,263,247,228,203] },
+    { id: 2, time: "2026-05-11 18:55:03", lat: 22.258249, lon: 84.901283, mineral: "Quartz", confidence: 97.0, is_ree: false, spectrum: [285,288,292,296,302,307,312,316,322,327,322,317,312,307,302,297,292,287] },
+    { id: 3, time: "2026-05-11 18:55:05", lat: 22.260752, lon: 84.901101, mineral: "Xenotime", confidence: 71.0, is_ree: true, spectrum: [133,158,178,193,213,238,253,268,278,288,293,288,278,268,253,238,218,198] },
+    { id: 4, time: "2026-05-11 18:55:07", lat: 22.261848, lon: 84.903418, mineral: "Hematite", confidence: 100.0, is_ree: false, spectrum: [82,87,92,102,122,142,167,192,217,237,252,257,252,242,227,207,187,167] },
+    { id: 5, time: "2026-05-11 18:55:09", lat: 22.258259, lon: 84.898760, mineral: "Calcite", confidence: 99.0, is_ree: false, spectrum: [222,232,242,252,262,272,277,282,287,287,287,282,277,272,262,252,242,232] },
+    { id: 6, time: "2026-05-11 18:55:11", lat: 22.261082, lon: 84.901615, mineral: "Calcite", confidence: 100.0, is_ree: false, spectrum: [218,228,238,248,258,268,273,278,283,283,283,278,273,268,258,248,238,228] },
+    { id: 7, time: "2026-05-12 09:12:33", lat: 22.256120, lon: 84.904210, mineral: "Monazite", confidence: 91.0, is_ree: true, spectrum: [118,142,162,177,192,218,238,252,268,278,283,288,283,273,258,243,223,198] },
+    { id: 8, time: "2026-05-12 09:14:55", lat: 22.257890, lon: 84.905330, mineral: "Xenotime", confidence: 85.0, is_ree: true, spectrum: [128,153,173,188,208,233,248,263,273,283,288,283,273,263,248,233,213,193] },
+    { id: 9, time: "2026-05-12 09:17:12", lat: 22.255430, lon: 84.902180, mineral: "Quartz", confidence: 95.0, is_ree: false, spectrum: [282,287,292,297,302,307,312,317,322,327,322,317,312,307,302,297,292,287] },
+    { id: 10, time: "2026-05-12 09:19:44", lat: 22.259980, lon: 84.906100, mineral: "Monazite", confidence: 88.0, is_ree: true, spectrum: [122,147,167,182,197,222,242,257,272,282,287,292,287,277,262,247,227,202] },
+];
+
+const WAVELENGTHS = [410,435,460,485,510,535,560,585,610,645,680,705,730,760,810,860,900,940];
+
+const MINERAL_COLORS = {
+    Monazite: "#A855F7",
+    Xenotime: "#EC4899",
+    Quartz: "#3B82F6",
+    Hematite: "#F97316",
+    Calcite: "#22C55E",
+};
+
+// ---- Stats ----
+function renderStats() {
+    const total = SCANS.length;
+    const reeCount = SCANS.filter(s => s.is_ree).length;
+    const avgConf = (SCANS.reduce((a, s) => a + s.confidence, 0) / total).toFixed(1);
+    const minerals = [...new Set(SCANS.map(s => s.mineral))].length;
+    const highConf = SCANS.filter(s => s.confidence > 85).length;
+
+    const stats = [
+        { label: "Total scans", value: total, sub: "Field readings" },
+        { label: "REE indicators", value: reeCount, sub: `${((reeCount/total)*100).toFixed(0)}% of total`, cls: "ree" },
+        { label: "Avg confidence", value: avgConf + "%", sub: "Model certainty", cls: "acc" },
+        { label: "Minerals found", value: minerals, sub: "Distinct types" },
+        { label: "High confidence", value: highConf, sub: "> 85% threshold", cls: "acc" },
+    ];
+
+    document.getElementById("stats-row").innerHTML = stats.map(s =>
+        `<div class="stat-card ${s.cls || ''}">
+            <div class="label">${s.label}</div>
+            <div class="value">${s.value}</div>
+            <div class="sub">${s.sub}</div>
+        </div>`
+    ).join("");
+}
+
+// ---- Map ----
+function renderMap() {
+    const map = L.map("map", { scrollWheelZoom: true }).setView([22.2587, 84.9012], 15);
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        maxZoom: 19,
+    }).addTo(map);
+
+    SCANS.forEach((scan, idx) => {
+        const color = MINERAL_COLORS[scan.mineral] || "#999";
+        const circle = L.circleMarker([scan.lat, scan.lon], {
+            radius: 8,
+            fillColor: color,
+            color: "#fff",
+            weight: 1.5,
+            fillOpacity: 0.85,
+        }).addTo(map);
+
+        const reeTag = scan.is_ree ? '<b style="color:#EF4444;">REE INDICATOR</b>' : 'Non-REE';
+        circle.bindPopup(
+            `<div style="font-family:Segoe UI;font-size:13px;">
+                <b style="color:${color};">${scan.mineral}</b><br>
+                Confidence: ${scan.confidence}%<br>
+                ${reeTag}<br>
+                <span style="color:#999;">${scan.time}</span>
+            </div>`
+        );
+        circle.on("click", () => selectScan(idx));
+    });
+}
+
+// ---- Spectral Chart ----
+let spectralChart = null;
+
+function initChart() {
+    const ctx = document.getElementById("spectralChart").getContext("2d");
+    spectralChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: WAVELENGTHS.map(w => w + "nm"),
+            datasets: [{
+                data: new Array(18).fill(0),
+                backgroundColor: "rgba(0,217,197,0.5)",
+                borderColor: "rgba(0,217,197,0.9)",
+                borderWidth: 1,
+                borderRadius: 3,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    ticks: { color: "#6B7280", font: { size: 9 }, maxRotation: 45 },
+                    grid: { color: "rgba(55,65,81,0.3)" },
+                },
+                y: {
+                    ticks: { color: "#6B7280", font: { size: 10 } },
+                    grid: { color: "rgba(55,65,81,0.3)" },
+                    beginAtZero: true,
+                }
+            }
+        }
+    });
+}
+
+function updateChart(scan) {
+    const color = MINERAL_COLORS[scan.mineral] || "#00D9C5";
+    spectralChart.data.datasets[0].data = scan.spectrum;
+    spectralChart.data.datasets[0].backgroundColor = color + "88";
+    spectralChart.data.datasets[0].borderColor = color;
+    spectralChart.update();
+
+    document.getElementById("chart-mineral").textContent = scan.mineral;
+    document.getElementById("chart-mineral").style.color = color;
+    document.getElementById("chart-conf").textContent = `Confidence: ${scan.confidence}%`;
+
+    const reeWrap = document.getElementById("chart-ree-wrap");
+    if (scan.is_ree) {
+        reeWrap.innerHTML = '<span class="chart-ree yes">REE INDICATOR</span>';
+    } else {
+        reeWrap.innerHTML = '<span class="chart-ree no">Non-REE</span>';
+    }
+}
+
+// ---- Table ----
+function renderTable() {
+    const tbody = document.getElementById("scan-tbody");
+    tbody.innerHTML = SCANS.map((scan, idx) => {
+        const color = MINERAL_COLORS[scan.mineral] || "#999";
+        const reeHtml = scan.is_ree
+            ? '<span class="ree-badge yes">REE</span>'
+            : '<span class="ree-badge no">Safe</span>';
+        const timeShort = scan.time.split(" ")[1];
+        return `<tr onclick="selectScan(${idx})" id="row-${idx}">
+            <td>${scan.id}</td>
+            <td>${timeShort}</td>
+            <td><span class="mineral-dot" style="background:${color}"></span>${scan.mineral}</td>
+            <td>${scan.confidence}%</td>
+            <td>${reeHtml}</td>
+            <td style="font-size:11px;color:#9CA3AF;">${scan.lat.toFixed(4)}, ${scan.lon.toFixed(4)}</td>
+        </tr>`;
+    }).join("");
+}
+
+function selectScan(idx) {
+    document.querySelectorAll("tr.selected").forEach(r => r.classList.remove("selected"));
+    const row = document.getElementById("row-" + idx);
+    if (row) row.classList.add("selected");
+    updateChart(SCANS[idx]);
+}
+
+// ---- Initialize ----
+renderStats();
+renderMap();
+initChart();
+renderTable();
+selectScan(0);
+</script>
+</body>
+</html>
